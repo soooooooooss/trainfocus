@@ -1,0 +1,10 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-rail-dark text-white;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+}
