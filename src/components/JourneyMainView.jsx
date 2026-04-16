@@ -26,22 +26,26 @@ const MapUpdater = ({ position }) => {
 };
 
 const JourneyMainView = ({ segment, onArrival, onAbort }) => {
-    const [timeLeft, setTimeLeft] = useState(segment.duration * 60);
-    const totalTime = segment.duration * 60;
+    const [timeLeft, setTimeLeft] = useState(() => {
+        const d = segment.duration * 60;
+        return isNaN(d) ? 60 : d;
+    });
+    const totalTime = (isNaN(segment.duration) ? 1 : segment.duration) * 60;
     const [isPaused, setIsPaused] = useState(false);
+    const [currentTime, setCurrentTime] = useState(new Date());
     const [showConfirm, setShowConfirm] = useState(false);
 
     const fromStation = STATIONS[segment.from];
     const toStation = STATIONS[segment.to];
+    const route = ROUTES.find(r => r.id === segment.routeId) || ROUTES.find(r => r.nameJp === segment.nameJp) || ROUTES[0];
+    const isShinkansen = route.id.includes('shinkansen');
 
     // Calculate Path: All stations between From and To
     const pathData = useMemo(() => {
-        const route = ROUTES.find(r => r.nameJp === segment.nameJp) || ROUTES[0];
         const allStationIds = route.stations;
         const startIndex = allStationIds.indexOf(segment.from);
         const endIndex = allStationIds.indexOf(segment.to);
 
-        // Slice depends on direction
         // Slice depends on direction
         let tripStationIds;
         const n = allStationIds.length;
@@ -92,9 +96,17 @@ const JourneyMainView = ({ segment, onArrival, onAbort }) => {
         for (let i = 0; i < tripStationIds.length; i++) {
             const stationId = tripStationIds[i];
             const station = STATIONS[stationId];
+            if (!station) continue; // Safety skip
+
             tripStations.push(station);
 
-            points.push([station.lat, station.lng]);
+            // Safety check for coordinates
+            const lat = Number(station.lat);
+            const lng = Number(station.lng);
+
+            if (!isNaN(lat) && !isNaN(lng)) {
+                points.push([lat, lng]);
+            }
 
             // Check for waypoints to the NEXT station
             if (i < tripStationIds.length - 1) {
@@ -112,6 +124,11 @@ const JourneyMainView = ({ segment, onArrival, onAbort }) => {
             }
         }
 
+        // If points is empty, use defaults to prevent crash
+        if (points.length < 2) {
+            points = [[35.6812, 139.7671], [35.6812, 139.7671]]; // Tokyo default
+        }
+
         // Calculate relative cumulative distances for interpolation
         let dists = [0];
         for (let i = 0; i < points.length - 1; i++) {
@@ -126,9 +143,16 @@ const JourneyMainView = ({ segment, onArrival, onAbort }) => {
         return { points, tripStations, dists, totalDist };
     }, [segment]);
 
-    const now = new Date();
-    const arrivalTime = new Date(now.getTime() + timeLeft * 1000);
+    const arrivalTime = new Date(currentTime.getTime() + timeLeft * 1000);
     const timeString = arrivalTime.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+
+    // Live Clock Effect (keeps ETA up to date even when paused)
+    useEffect(() => {
+        const interval = setInterval(() => {
+            setCurrentTime(new Date());
+        }, 1000);
+        return () => clearInterval(interval);
+    }, []);
 
     useEffect(() => {
         if (isPaused || showConfirm) return; // Pause if confirm is showing
@@ -137,7 +161,14 @@ const JourneyMainView = ({ segment, onArrival, onAbort }) => {
             setTimeLeft(prev => {
                 if (prev <= 1) {
                     clearInterval(timer);
-                    onArrival();
+                    // Wrap update in setTimeout to avoid 'cannot update component while rendering' error
+                    setTimeout(() => onArrival({
+                        routeId: segment.routeId,
+                        distance: segment.distance,
+                        duration: segment.duration,
+                        destinationId: segment.to,
+                        elapsedTime: segment.duration // Always award the scheduled ticket duration
+                    }), 0);
                     return 0;
                 }
                 return prev - 1;
@@ -179,16 +210,51 @@ const JourneyMainView = ({ segment, onArrival, onAbort }) => {
         // Use scaleX for L/R flip.
         const transform = angle === 180 ? 'scaleX(-1)' : 'none';
 
+        let svgBody;
+        if (isShinkansen) {
+            // Existing Shinkansen SVG
+            svgBody = `
+                <path d="M10 40H90C92 40 95 38 95 35V15C95 10 90 5 80 5H40L10 25C5 28 5 35 10 40Z" fill="white" stroke="black" stroke-width="4"/>
+                <rect x="35" y="30" width="60" height="5" fill="#0099ff" />
+                <rect x="45" y="12" width="12" height="12" rx="2" fill="#cceeff" stroke="black" stroke-width="2"/>
+                <rect x="65" y="12" width="12" height="12" rx="2" fill="#cceeff" stroke="black" stroke-width="2"/>
+                <rect x="85" y="12" width="5" height="12" rx="2" fill="#cceeff" stroke="black" stroke-width="2"/>
+                <path d="M35 12L15 25H35V12Z" fill="#cceeff" stroke="black" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M10 40H90C92 40 95 38 95 35V42C95 44 92 46 90 46H15C10 46 5 42 10 40Z" fill="#666" stroke="black" stroke-width="2"/>
+             `;
+        } else {
+            // Generic Train SVG (Boxy)
+            // Cute Generic Train (Enoden-ish / Retro)
+            svgBody = `
+                <!-- Main Body: Rounded Front (Left), Squarer Back (Right) -->
+                <path d="M90 42H25C10 42 2 35 2 25C2 15 10 8 25 8H90C94 8 98 11 98 25C98 39 94 42 90 42Z" fill="#ecfccb" stroke="#374151" stroke-width="3"/>
+                
+                <!-- Top Stripe / Roof -->
+                <path d="M25 8H90C95 8 98 11 98 14V11C98 8 95 5 90 5H25C10 5 2 12 2 20V25C2 15 10 8 25 8Z" fill="#059669" />
+
+                <!-- Bottom Stripe -->
+                <rect x="5" y="30" width="90" height="7" rx="2" fill="#059669" />
+                
+                <!-- Front Window (Big & Round) -->
+                <rect x="8" y="12" width="20" height="14" rx="5" fill="#60a5fa" stroke="#374151" stroke-width="2"/>
+                
+                <!-- Side Windows -->
+                <rect x="35" y="14" width="16" height="12" rx="3" fill="#bfdbfe" stroke="#374151" stroke-width="2"/>
+                <rect x="57" y="14" width="16" height="12" rx="3" fill="#bfdbfe" stroke="#374151" stroke-width="2"/>
+                <rect x="79" y="14" width="14" height="12" rx="3" fill="#bfdbfe" stroke="#374151" stroke-width="2"/>
+                
+                <!-- Headlight (Front/Left) -->
+                <circle cx="5" cy="36" r="4" fill="#fbbf24" stroke="#374151" stroke-width="1" />
+                
+                <!-- Taillight (Back/Right) -->
+                <circle cx="95" cy="36" r="2.5" fill="#ef4444" stroke="#374151" stroke-width="0.5" />
+             `;
+        }
+
         const svgIconHtml = `
       <div style="width: 80px; height: 40px; transform: ${transform}; transform-origin: center center; filter: drop-shadow(0 4px 6px rgba(0,0,0,0.3));">
         <svg width="100%" height="100%" viewBox="0 0 100 50" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M10 40H90C92 40 95 38 95 35V15C95 10 90 5 80 5H40L10 25C5 28 5 35 10 40Z" fill="white" stroke="black" stroke-width="4"/>
-          <rect x="35" y="30" width="60" height="5" fill="#0099ff" />
-          <rect x="45" y="12" width="12" height="12" rx="2" fill="#cceeff" stroke="black" stroke-width="2"/>
-          <rect x="65" y="12" width="12" height="12" rx="2" fill="#cceeff" stroke="black" stroke-width="2"/>
-          <rect x="85" y="12" width="5" height="12" rx="2" fill="#cceeff" stroke="black" stroke-width="2"/>
-          <path d="M35 12L15 25H35V12Z" fill="#cceeff" stroke="black" stroke-width="2" stroke-linejoin="round"/>
-          <path d="M10 40H90C92 40 95 38 95 35V42C95 44 92 46 90 46H15C10 46 5 42 10 40Z" fill="#666" stroke="black" stroke-width="2"/>
+          ${svgBody}
         </svg>
       </div>
     `;
@@ -277,7 +343,7 @@ const JourneyMainView = ({ segment, onArrival, onAbort }) => {
                     <div className="flex justify-between items-end border-b pb-4">
                         <div>
                             <div className="text-3xl font-bold text-green-600">
-                                {formatDuration(Math.floor(timeLeft / 60))}
+                                {timeLeft < 60 ? `${timeLeft}秒` : formatDuration(Math.ceil(timeLeft / 60))}
                             </div>
                             <div className="text-xs text-gray-500 font-bold">
                                 {segment.nameJp}
@@ -290,7 +356,7 @@ const JourneyMainView = ({ segment, onArrival, onAbort }) => {
                         <div className="text-right">
                             <div className="text-xs text-gray-400 font-bold">距離</div>
                             <div className="text-xl font-bold text-gray-800">
-                                {(pathData.totalDist * 100).toFixed(1)} km
+                                {segment.distance ? segment.distance.toFixed(1) : (pathData.totalDist * 100).toFixed(1)} km
                             </div>
                         </div>
                     </div>
@@ -313,14 +379,6 @@ const JourneyMainView = ({ segment, onArrival, onAbort }) => {
                             {isPaused ? '再開' : '一時停止'}
                         </button>
 
-                        {/* Dev Skip */}
-                        <button
-                            onClick={() => setTimeLeft(2)}
-                            className="ml-2 text-xs bg-black text-yellow-400 px-2 py-1 rounded opacity-50 hover:opacity-100"
-                            title="Dev: Warp to Arrival"
-                        >
-                            ⏩
-                        </button>
                     </div>
                 </div>
             </div>

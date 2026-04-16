@@ -4,149 +4,120 @@ import JourneyMainView from './components/JourneyMainView'
 import ArrivalScreen from './components/ArrivalScreen'
 import TitleScreen from './components/TitleScreen'
 import ShopScreen from './components/ShopScreen'
+import AboutScreen from './components/AboutScreen'
+import StatsScreen from './components/StatsScreen'
 import { STATIONS, ROUTES } from './data/trainData'
+import { useInventory } from './hooks/useInventory'
 
 function App() {
-  const [currentTrip, setCurrentTrip] = useState(null); // { segment, ... }
+  const [currentTrip, setCurrentTrip] = useState(null);
   const [arrivedStation, setArrivedStation] = useState(null);
-  const [selectedLine, setSelectedLine] = useState(null); // 'shop' is also a valid value now
-  // Cancelled State
+  const [selectedLine, setSelectedLine] = useState(null);
+  const [shopTab, setShopTab] = useState('shop');
   const [isCancelled, setIsCancelled] = useState(false);
 
-  // Miles State
-  const [miles, setMiles] = useState(() => {
-    return parseInt(localStorage.getItem('userMiles') || '0', 10);
+  // Persistence States
+  const [miles, setMiles] = useState(() => parseInt(localStorage.getItem('userMiles') || '0', 10));
+  const [visitedStations, setVisitedStations] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('visitedStations') || '[]'); } catch { return []; }
   });
+  const [tripHistory, setTripHistory] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('tripHistory') || '[]'); } catch { return []; }
+  });
+  const [currentStationId, setCurrentStationId] = useState(() => localStorage.getItem('currentStationId') || 'tokyo');
+
+  // Temporary states for ArrivalScreen
   const [lastEarnedMiles, setLastEarnedMiles] = useState(0);
   const [lastDuration, setLastDuration] = useState(0);
+  const [lastRouteId, setLastRouteId] = useState(null);
+  const [lastDistance, setLastDistance] = useState(0);
 
-  useEffect(() => {
-    localStorage.setItem('userMiles', miles.toString());
-  }, [miles]);
+  // Inventory Hook
+  const { inventory, addToInventory } = useInventory();
 
-  const handleTicketPurchase = (segment) => {
-    setCurrentTrip(segment);
-    setArrivedStation(null);
+  // Effects
+  useEffect(() => { localStorage.setItem('userMiles', miles.toString()); }, [miles]);
+  useEffect(() => { localStorage.setItem('visitedStations', JSON.stringify(visitedStations)); }, [visitedStations]);
+  useEffect(() => { localStorage.setItem('tripHistory', JSON.stringify(tripHistory)); }, [tripHistory]);
+  useEffect(() => { localStorage.setItem('currentStationId', currentStationId); }, [currentStationId]);
+
+  // Handlers
+  const handleLineSelect = (lineId) => {
+    setSelectedLine(lineId);
   };
 
-  const handleArrival = () => {
-    // 1. Basic Validation
-    const stationId = currentTrip?.to;
-    const fromId = currentTrip?.from;
+  const handleTicketPurchase = (ticketData) => {
+    // ticketData: { routeId, destinationId, ... }
+    setCurrentTrip({
+      ...ticketData,
+      startStationId: currentStationId,
+      startTime: Date.now()
+    });
+    setSelectedLine(null);
+  };
 
-    setLastDuration(currentTrip?.duration || 0);
+  const handleArrival = (result) => {
+    // result: { routeId, distance, duration, destinationId }
+    const earned = Math.floor(result.distance * 10); // 1km = 10 miles (地図上の距離と対応)
+    // 獲得マイルを距離に合わせた分かりやすい数値に変更。
+    // ショップのアイテム価格などは必要に応じて調整する可能性があります。
 
-    if (!stationId) {
-      console.error("Missing station ID", currentTrip);
-      setCurrentTrip(null);
-      return;
-    }
-
-    let earned = 0;
-
-    // 2. Calculation (Wrapped in try-catch to prevent crash)
-    try {
-      let effectiveFromId = fromId;
-      if (!effectiveFromId) {
-        effectiveFromId = localStorage.getItem('lastStationId');
-      }
-
-      const fromStation = STATIONS[effectiveFromId];
-      const toStation = STATIONS[stationId];
-
-      let dist = 1.0; // Default fallback dist
-
-      if (fromStation && toStation) {
-        dist = Math.abs(toStation.km - fromStation.km);
-
-        // Loop/Special handling
-        // Loop/Special handling based on Line Name
-        if (currentTrip.nameJp === '烏丸線') {
-          let kStart = fromStation.km;
-          let kEnd = toStation.km;
-          // Override transfer station (Kyoto) for subway scale
-          if (effectiveFromId === 'kyoto') kStart = 10.3;
-          if (stationId === 'kyoto') kEnd = 10.3;
-          dist = Math.abs(kEnd - kStart);
-        } else if (currentTrip.nameJp === '桜通線') {
-          let kStart = fromStation.km;
-          let kEnd = toStation.km;
-          // Override transfer station (Nagoya) for subway scale (Between Taiko-dori 0.0 and Kokusai Center 1.6)
-          if (effectiveFromId === 'nagoya') kStart = 0.9;
-          if (stationId === 'nagoya') kEnd = 0.9;
-          dist = Math.abs(kEnd - kStart);
-        } else if (currentTrip.nameJp === '名城線') {
-          let kStart = fromStation.km;
-          let kEnd = toStation.km;
-          // Override shared stations
-          // Hisaya-odori
-          if (effectiveFromId === 'hisaya_odori') kStart = 3.7;
-          if (stationId === 'hisaya_odori') kEnd = 3.7;
-          // Aratamabashi
-          if (effectiveFromId === 'aratamabashi') kStart = 20.4;
-          if (stationId === 'aratamabashi') kEnd = 20.4;
-          dist = Math.abs(kEnd - kStart);
-
-          // Loop logic
-          if (dist > 13.2) {
-            dist = 26.4 - dist;
-          }
-        } else if (currentTrip.nameJp === '東北新幹線') {
-          let kStart = fromStation.km;
-          let kEnd = toStation.km;
-          // Override Ueno (Yamanote 31.0 -> Tohoku 3.6)
-          if (effectiveFromId === 'ueno') kStart = 3.6;
-          if (stationId === 'ueno') kEnd = 3.6;
-          dist = Math.abs(kEnd - kStart);
-        } else if (currentTrip.nameJp === '山手線' && dist > 17) {
-          dist = 34.5 - dist;
-        }
-      }
-
-      if (isNaN(dist) || dist <= 0) dist = 1.0;
-      earned = Math.floor(dist * 10);
-    } catch (e) {
-      console.error("Dist Calc Error", e);
-      earned = 10; // Fallback miles
-    }
-
-    // 3. State Updates (Guaranteed to run)
     setMiles(prev => prev + earned);
     setLastEarnedMiles(earned);
+    setLastDuration(result.elapsedTime !== undefined ? result.elapsedTime : result.duration);
+    setLastRouteId(result.routeId);
+    setLastDistance(result.distance);
 
-    // Save last station to resume next time
-    localStorage.setItem('lastStationId', stationId);
+    setArrivedStation(STATIONS[result.destinationId]);
+    setCurrentStationId(result.destinationId);
 
-    setArrivedStation(STATIONS[stationId]);
+    setVisitedStations(prev => {
+      const newSet = new Set(prev);
+      newSet.add(result.destinationId);
+      return Array.from(newSet);
+    });
+
+    const newTripRecord = {
+      id: Date.now(),
+      date: new Date().toISOString(),
+      routeId: result.routeId,
+      from: currentStationId,
+      to: result.destinationId,
+      duration: result.elapsedTime !== undefined ? result.elapsedTime : result.duration,
+      distance: result.distance,
+      earnedMiles: earned
+    };
+    setTripHistory(prev => [...prev, newTripRecord]);
+
+    setCurrentTrip(null);
+  };
+
+  const handleAbort = () => {
+    setIsCancelled(true);
     setCurrentTrip(null);
   };
 
   const handleContinue = () => {
     setArrivedStation(null);
-    setSelectedLine(null); // Return to Title Screen
-  };
-
-  const handleLineSelect = (lineId) => {
-    setSelectedLine(lineId);
-  };
-
-  const handleAbort = () => {
-    // Abort without saving location or miles
-    setCurrentTrip(null);
-    setArrivedStation(null); // Just in case
-    setIsCancelled(true);
   };
 
   const handleCloseCancelled = () => {
     setIsCancelled(false);
-    setSelectedLine(null); // Return to Title
+  };
+
+  const handlePurchase = (item) => {
+    if (miles >= item.price) {
+      setMiles(prev => prev - item.price);
+      addToInventory(item);
+      return true;
+    }
+    return false;
   };
 
   return (
     <div className="min-h-screen bg-rail-dark text-rail-light font-sans overflow-x-hidden relative">
       <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-5 pointer-events-none"></div>
 
-      {/* Cancelled Overlay */}
       {isCancelled ? (
         <div className="flex flex-col items-center justify-center min-h-screen p-8 text-center animate-in fade-in zoom-in duration-300">
           <div className="text-6xl mb-6">👋</div>
@@ -168,20 +139,41 @@ function App() {
           earnedMiles={lastEarnedMiles}
           totalMiles={miles}
           elapsedTime={lastDuration}
+          routeId={lastRouteId}
+          distance={lastDistance}
         />
       ) : selectedLine === 'shop' ? (
-        <ShopScreen miles={miles} onBack={() => setSelectedLine(null)} />
+        <ShopScreen
+          miles={miles}
+          onBack={() => setSelectedLine(null)}
+          inventory={inventory}
+          onPurchase={handlePurchase}
+          stationId={currentStationId}
+          initialTab={shopTab}
+        />
+      ) : selectedLine === 'about' ? (
+        <AboutScreen onBack={() => setSelectedLine(null)} />
+      ) : selectedLine === 'stats' ? (
+        <StatsScreen onBack={() => setSelectedLine(null)} tripHistory={tripHistory} currentStationId={currentStationId} totalMiles={miles} visitedStations={visitedStations} />
       ) : selectedLine ? (
         <TicketMachine
           onTicketPurchase={handleTicketPurchase}
           selectedRouteId={selectedLine}
           onBack={() => setSelectedLine(null)}
+          currentStationId={currentStationId}
         />
       ) : (
         <TitleScreen
           onSelectLine={handleLineSelect}
           totalMiles={miles}
-          onOpenShop={() => setSelectedLine('shop')}
+          onOpenShop={() => { setSelectedLine('shop'); setShopTab('shop'); }}
+          onOpenCollection={() => { setSelectedLine('shop'); setShopTab('collection'); }}
+          onOpenAbout={() => setSelectedLine('about')}
+          onOpenStats={() => setSelectedLine('stats')}
+          inventory={inventory}
+          visitedStations={visitedStations}
+          onStationChange={setCurrentStationId}
+          currentStationId={currentStationId}
         />
       )}
     </div>

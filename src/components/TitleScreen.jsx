@@ -7,6 +7,10 @@ import L from 'leaflet';
 import icon from 'leaflet/dist/images/marker-icon.png';
 import iconShadow from 'leaflet/dist/images/marker-shadow.png';
 import { ROUTES, STATIONS } from '../data/trainData';
+import { Mail, MessageCircle, Info } from 'lucide-react';
+import InquiryModal from './InquiryModal';
+import AdBanner from './AdBanner';
+
 
 // Fix for default marker icon in Leaflet with Webpack/Vite
 let DefaultIcon = L.icon({
@@ -274,16 +278,22 @@ const IntroScreen = ({ onComplete }) => {
     );
 };
 
-const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
-    const [lastStationId, setLastStationId] = useState(null);
+const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop, inventory = [], onOpenCollection, onOpenAbout, onOpenStats, visitedStations = [], onStationChange, currentStationId }) => {
+    const [lastStationId, setLastStationId] = useState(currentStationId || localStorage.getItem('lastStationId'));
     const [showRoulette, setShowRoulette] = useState(false);
     const [showIntro, setShowIntro] = useState(false);
     const [showMap, setShowMap] = useState(false);
+    const [showInquiry, setShowInquiry] = useState(false);
+
+
+    const getRoute = (id) => ROUTES.find(r => r.id === id) || {};
+
 
     useEffect(() => {
         const storedStation = localStorage.getItem('lastStationId');
         if (storedStation) {
             setLastStationId(storedStation);
+            if (onStationChange) onStationChange(storedStation); // Sync on mount if exists
         } else {
             // First time? Show Intro Screen FIRST
             setShowIntro(true);
@@ -298,6 +308,7 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
     const handleRouletteComplete = (stationId) => {
         localStorage.setItem('lastStationId', stationId);
         setLastStationId(stationId);
+        if (onStationChange) onStationChange(stationId); // Update App state
         setShowRoulette(false);
     };
 
@@ -341,13 +352,26 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
     const isValidStation = lastStationId && STATIONS[lastStationId];
 
     // Re-eval rules using strict validity
-    const isYamanoteAllowed = !isValidStation || yamanoteStations.includes(lastStationId);
+    const isYamanoteAllowed = !isValidStation || yamanoteStations.includes(lastStationId) || (STATIONS[lastStationId]?.linkedStation && yamanoteStations.includes(STATIONS[lastStationId].linkedStation));
     // Kyoto is in both, so includes() works.
     const isShinkansenAllowed = !isValidStation || shinkansenStations.includes(lastStationId) || sanyoStations.includes(lastStationId); // Sharing stations? No, direct checks.
     // But Shin-Osaka is in both. If at Shin-Osaka, both should be allowed?
     // sanyoStations has shin_osaka. shinkansenStations (Tokaido) has shin_osaka.
-    const isTokaidoAllowed = !isValidStation || shinkansenStations.includes(lastStationId) || lastStationId === 'shin_osaka_m';
-    const isSanyoAllowed = !isValidStation || sanyoStations.includes(lastStationId) || lastStationId === 'shin_osaka_m';
+    const isTokaidoAllowed = !isValidStation || shinkansenStations.includes(lastStationId) || lastStationId === 'shin_osaka_m' || lastStationId === 'kyoto_sanin'; // Allow from San-in Kyoto
+    const isSanyoAllowed = !isValidStation || sanyoStations.includes(lastStationId) ||
+        lastStationId === 'shin_osaka_m' ||
+        lastStationId === 'nishi_akashi_z' ||
+        lastStationId === 'himeji_z' ||
+        lastStationId === 'aioi_z' ||
+        lastStationId === 'okayama_z' ||
+        lastStationId === 'shin_kurashiki_z' ||
+        lastStationId === 'fukuyama_z' ||
+        lastStationId === 'mihara_z' ||
+        lastStationId === 'hiroshima_z' ||
+        lastStationId === 'tokuyama_z' ||
+        lastStationId === 'shin_yamaguchi_z' ||
+        lastStationId === 'asa_z' ||
+        lastStationId === 'shin_shimonoseki_z';
 
     const isTohokuAllowed = !isValidStation || tohokuStations.includes(lastStationId);
     const isJoetsuAllowed = !isValidStation || joetsuStations.includes(lastStationId);
@@ -357,6 +381,21 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
     const isHokkaidoAllowed = !isValidStation || hokkaidoStations.includes(lastStationId);
     const isKyushuAllowed = !isValidStation || kyushuStations.includes(lastStationId);
     const isSetoOhashiAllowed = !isValidStation || setoOhashiStations.includes(lastStationId);
+
+    // Kotoku Line Logic
+    const kotokuStations = ROUTES.find(r => r.id === 'kotoku_line')?.stations || [];
+    const isKotokuAllowed = !isValidStation || kotokuStations.includes(lastStationId) || lastStationId === 'takamatsu'; // Takamatsu is start
+    const showKotoku = isKotokuAllowed;
+
+    // Dosan Line Logic
+    const dosanStations = ROUTES.find(r => r.id === 'dosan_line')?.stations || [];
+    const isDosanAllowed = !isValidStation || dosanStations.includes(lastStationId) || lastStationId === 'tadotsu';
+    const showDosan = isDosanAllowed;
+
+    // Nippo Main Line Logic
+    const nippoStations = ROUTES.find(r => r.id === 'nippo_main_line')?.stations || [];
+    const isNippoAllowed = !isValidStation || nippoStations.includes(lastStationId) || lastStationId === 'kokura' || lastStationId === 'kagoshima_chuo';
+    const showNippo = isNippoAllowed;
 
     // Explicit override for Okayama to allow Seto Ohashi from Sanyo arrival
     // If at Okayama, allow Seto Ohashi
@@ -368,10 +407,52 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
     // Nishi Kyushu allows usage if at Takeo-Onsen or within line
     const isNishiKyushuAllowed = !isValidStation || nishiKyushuStations.includes(lastStationId);
 
+    const ginzaStations = ROUTES.find(r => r.id === 'ginza_line')?.stations || [];
+    const isGinzaAllowed = !isValidStation || ginzaStations.includes(lastStationId);
+
+    const marunouchiStations = ROUTES.find(r => r.id === 'marunouchi_line')?.stations || [];
+    const isMarunouchiAllowed = !isValidStation || marunouchiStations.includes(lastStationId);
+
+    const branchStations = ['nakano_sakaue', 'nakano_shimbashi', 'nakano_fujimicho', 'honancho'];
+    const isMarunouchiBranchAllowed = !isValidStation || branchStations.includes(lastStationId);
+
+    const hibiyaStations = ROUTES.find(r => r.id === 'hibiya_line')?.stations || [];
+    const isHibiyaAllowed = !isValidStation || hibiyaStations.includes(lastStationId);
+
+
+
+    const metroTozaiStations = ROUTES.find(r => r.id === 'metro_tozai_line')?.stations || [];
+    const isMetroTozaiAllowed = !isValidStation || metroTozaiStations.includes(lastStationId);
+
+    const hanzomonStations = ROUTES.find(r => r.id === 'hanzomon_line')?.stations || [];
+    const isHanzomonAllowed = !isValidStation || hanzomonStations.includes(lastStationId);
+
+    const chiyodaStations = ROUTES.find(r => r.id === 'chiyoda_line')?.stations || [];
+    const isChiyodaAllowed = !isValidStation || chiyodaStations.includes(lastStationId) || (STATIONS[lastStationId]?.linkedStation && chiyodaStations.includes(STATIONS[lastStationId].linkedStation));
+
+    const yurakuchoStations = ROUTES.find(r => r.id === 'yurakucho_line')?.stations || [];
+    const isYurakuchoAllowed = !isValidStation || yurakuchoStations.includes(lastStationId) || (STATIONS[lastStationId]?.linkedStation && yurakuchoStations.includes(STATIONS[lastStationId].linkedStation));
+
+    const fukutoshinStations = ROUTES.find(r => r.id === 'fukutoshin_line')?.stations || [];
+    const isFukutoshinAllowed = !isValidStation || fukutoshinStations.includes(lastStationId) || (STATIONS[lastStationId]?.linkedStation && fukutoshinStations.includes(STATIONS[lastStationId].linkedStation));
+
+    const nambokuStations = ROUTES.find(r => r.id === 'namboku_line')?.stations || [];
+    const isNambokuAllowed = !isValidStation || nambokuStations.includes(lastStationId) || (STATIONS[lastStationId]?.linkedStation && nambokuStations.includes(STATIONS[lastStationId].linkedStation));
+
+    console.log('DEBUG: TitleScreen', {
+        lastStationId,
+        isValidStation,
+        hasOtemachi: chiyodaStations.includes('otemachi'),
+        isChiyodaAllowed,
+        isYurakuchoAllowed,
+        isFukutoshinAllowed,
+        isNambokuAllowed
+    });
+
     const showRelayKamome = isRelayKamomeAllowed;
     const showNishiKyushu = isNishiKyushuAllowed;
 
-    const isKarasumaAllowed = lastStationId && (karasumaStations.includes(lastStationId) || lastStationId === 'karasuma');
+    const isKarasumaAllowed = lastStationId && (karasumaStations.includes(lastStationId) || lastStationId === 'karasuma' || lastStationId === 'kyoto_sanin'); // Allow from Kyoto (San-in)
     const isSakuraDoriAllowed = lastStationId && sakuraStations.includes(lastStationId);
     const isMeijoAllowed = lastStationId && meijoStations.includes(lastStationId);
     // Hankyu Logic: Allow if at Osaka-Umeda, Juso, Katsura, Karasuma, Kyoto-Kawaramachi OR if starting fresh (null) ?? 
@@ -423,16 +504,19 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
         keihanStations.includes(lastStationId) ||
         lastStationId === 'kyobashi' || // Transfer from JR
         lastStationId === 'kyoto_kawaramachi' || // Transfer from Hankyu
-        lastStationId === 'sanjo_keihan' // Transfer from Tozai
+        lastStationId === 'sanjo_keihan' || // Transfer from Tozai
+        lastStationId === 'kintetsu_tambabashi' || // Transfer from Kintetsu
+        lastStationId === 'momoyamagoryomae' // Transfer from Kintetsu (Link to Fushimi-Momoyama)
     );
     const showKeihan = isKeihanAllowed;
 
     // Tozai Line Logic
-    const tozaiStations = ROUTES.find(r => r.id === 'tozai_line')?.stations || [];
+    const tozaiStations = ROUTES.find(r => r.id === 'tozai_line_kyoto')?.stations || [];
     // Allow if at Tozai station OR transfer points
     const isTozaiAllowed = lastStationId && (
         tozaiStations.includes(lastStationId) ||
-        lastStationId === 'sanjo' // Transfer from Keihan
+        lastStationId === 'sanjo' || // Transfer from Keihan
+        lastStationId === 'nijo_sanin' // Transfer from San-in Main Line
         // karasumaoike is shared ID, so it covers Karasuma transfer
     );
     const showTozai = isTozaiAllowed;
@@ -446,6 +530,16 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
     );
     const showHanwa = isHanwaAllowed;
 
+    // Yamatoji Line Logic
+    const yamatojiStations = ROUTES.find(r => r.id === 'yamatoji_line')?.stations || [];
+    const isYamatojiAllowed = lastStationId && (
+        yamatojiStations.includes(lastStationId) ||
+        lastStationId === 'tennoji' ||
+        lastStationId === 'shin_imamiya'
+    );
+    const showYamatoji = isYamatojiAllowed;
+
+
     // Midosuji Line Logic
     const midosujiStations = ROUTES.find(r => r.id === 'midosuji_line')?.stations || [];
     const isMidosujiAllowed = lastStationId && (
@@ -454,9 +548,160 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
         lastStationId === 'osaka_umeda' || // Transfer to Umeda
         lastStationId === 'shin_osaka' || // Transfer from Shinkansen
         lastStationId === 'tennoji' || // Transfer from Loop/Hanwa
-        lastStationId === 'yodoyabashi' // Keihan transfer
+        lastStationId === 'yodoyabashi' ||
+        lastStationId === 'kitahama'
     );
     const showMidosuji = isMidosujiAllowed;
+
+    // Kintetsu Logic
+    const kintetsuKyotoStations = ROUTES.find(r => r.id === 'kintetsu_kyoto_line')?.stations || [];
+    const isKintetsuKyotoAllowed = lastStationId && (
+        kintetsuKyotoStations.includes(lastStationId) ||
+        lastStationId === 'kyoto' ||
+        lastStationId === 'kintetsu_kyoto' ||
+        lastStationId === 'tambabashi' ||
+        lastStationId === 'yamato_saidaiji' ||
+        lastStationId === 'kintetsu_nara'
+    );
+    const showKintetsuKyoto = isKintetsuKyotoAllowed;
+
+    const kintetsuNaraStations = ROUTES.find(r => r.id === 'kintetsu_nara_line')?.stations || [];
+    const isKintetsuNaraAllowed = lastStationId && (
+        kintetsuNaraStations.includes(lastStationId) ||
+        lastStationId === 'namba' ||
+        lastStationId === 'kintetsu_namba' ||
+        lastStationId === 'jr_namba' ||
+        lastStationId === 'nankai_namba' ||
+        lastStationId === 'yamato_saidaiji' ||
+        lastStationId === 'kintetsu_nara'
+    );
+    const showKintetsuNara = isKintetsuNaraAllowed;
+
+    // Nankai Main Line Logic
+    const nankaiStations = ROUTES.find(r => r.id === 'nankai_main_line')?.stations || [];
+    const isNankaiAllowed = lastStationId && (
+        nankaiStations.includes(lastStationId) ||
+        lastStationId === 'namba' ||
+        lastStationId === 'kintetsu_namba' ||
+        lastStationId === 'jr_namba' ||
+        lastStationId === 'wakayama' // JR
+    );
+    const showNankai = isNankaiAllowed;
+
+    // Sanyo Main Line Logic (Kobe - Shimonoseki)
+    const sanyoMainStations = ROUTES.find(r => r.id === 'sanyo_main_line')?.stations || [];
+    const isSanyoMainAllowed = lastStationId && (
+        sanyoMainStations.includes(lastStationId) ||
+        // Allow transfer from Sanyo Shinkansen stations
+        lastStationId === 'shin_kobe' ||
+        lastStationId === 'himeji' ||
+        lastStationId === 'aioi' ||
+        lastStationId === 'okayama' ||
+        lastStationId === 'shin_kurashiki' ||
+        lastStationId === 'fukuyama' ||
+        lastStationId === 'shin_onomichi' ||
+        lastStationId === 'mihara' ||
+        lastStationId === 'higashi_hiroshima' ||
+        lastStationId === 'hiroshima' ||
+        lastStationId === 'shin_iwakuni' ||
+        lastStationId === 'tokuyama' ||
+        lastStationId === 'shin_yamaguchi' ||
+        lastStationId === 'asa' ||
+        lastStationId === 'shin_shimonoseki' ||
+        lastStationId === 'kokura' ||
+        lastStationId === 'hakata' ||
+        lastStationId === 'hatabu_sanin' ||
+        lastStationId === 'shimonoseki_sanin'
+    );
+    const showSanyoMain = isSanyoMainAllowed;
+
+    // Tokaido Main Line Logic (Tokyo - Kobe)
+    const tokaidoMainStations = ROUTES.find(r => r.id === 'tokaido_main_line')?.stations || [];
+    const isTokaidoMainAllowed = lastStationId && (
+        tokaidoMainStations.includes(lastStationId) ||
+        lastStationId === 'kyoto_sanin' ||
+        lastStationId === 'yamashina'
+    );
+    const showTokaidoMain = isTokaidoMainAllowed;
+
+    // San-in Main Line Logic (Kyoto - Shimonoseki)
+    const saninStations = ROUTES.find(r => r.id === 'sanin_main_line')?.stations || [];
+    const isSaninAllowed = lastStationId && (
+        saninStations.includes(lastStationId) ||
+        lastStationId === 'kyoto' ||
+        lastStationId === 'hatabu' ||
+        lastStationId === 'shimonoseki' ||
+        lastStationId === 'nijo'
+    );
+    const showSanin = isSaninAllowed;
+
+    // Sobu Line (Rapid) Logic
+    const sobuStations = ROUTES.find(r => r.id === 'sobu_rapid_line')?.stations || [];
+    const isSobuAllowed = lastStationId && (
+        sobuStations.includes(lastStationId) ||
+        lastStationId === 'tokyo' ||
+        lastStationId === 'kinshicho' ||
+        lastStationId === 'chiba'
+    );
+    const showSobu = isSobuAllowed;
+
+    // Joban Line Logic
+    const jobanStations = ROUTES.find(r => r.id === 'joban_line')?.stations || [];
+    const isJobanAllowed = lastStationId && (
+        jobanStations.includes(lastStationId) ||
+        lastStationId === 'ueno' ||
+        lastStationId === 'nippori' ||
+        lastStationId === 'shinagawa' ||
+        lastStationId === 'tokyo'
+    );
+    const showJoban = isJobanAllowed;
+
+    // Sobu Main Line Logic (Chiba - Choshi)
+    // Allow if at Chiba or any Sobu Main station
+    const sobuMainStations = ROUTES.find(r => r.id === 'sobu_main_line')?.stations || [];
+    const isSobuMainAllowed = lastStationId && (
+        sobuMainStations.includes(lastStationId) ||
+        lastStationId === 'chiba' ||
+        lastStationId === 'sakura' ||
+        lastStationId === 'naruto' ||
+        lastStationId === 'matsuo' ||
+        lastStationId === 'yokoshiba' ||
+        lastStationId === 'choshi'
+    );
+    const showSobuMain = isSobuMainAllowed;
+
+    // Chuo Rapid Line Logic
+    const chuoRapidStations = ROUTES.find(r => r.id === 'chuo_rapid_line')?.stations || [];
+    const isChuoRapidAllowed = lastStationId && (
+        chuoRapidStations.includes(lastStationId) ||
+        lastStationId === 'tokyo' ||
+        lastStationId === 'shinjuku' ||
+        lastStationId === 'takao'
+    );
+    const showChuoRapid = isChuoRapidAllowed;
+
+    // Chuo Main Line Logic
+    const chuoMainStations = ROUTES.find(r => r.id === 'chuo_main_line')?.stations || [];
+    const isChuoMainAllowed = lastStationId && (
+        chuoMainStations.includes(lastStationId) ||
+        lastStationId === 'takao' ||
+        lastStationId === 'kofu' ||
+        lastStationId === 'matsumoto' || // (Not implemented yet but good to have)
+        lastStationId === 'shiojiri' ||
+        lastStationId === 'nagoya'
+    );
+    const showChuoMain = isChuoMainAllowed;
+
+
+
+    // Yosan Line Logic
+    const yosanStations = ROUTES.find(r => r.id === 'yosan_line')?.stations || [];
+    const yosanCoastStations = ROUTES.find(r => r.id === 'yosan_line_coast')?.stations || [];
+    const isYosanAllowed = lastStationId && (
+        yosanStations.includes(lastStationId) ||
+        yosanCoastStations.includes(lastStationId)
+    );
+    const showYosan = isYosanAllowed;
 
     // Update Hankyu showing if at Gion-Shijo (Transfer to Kawaramachi)
     const isGionShijo = lastStationId === 'gion_shijo';
@@ -466,14 +711,47 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
         <div className="min-h-screen bg-[#333] flex flex-col items-center justify-center p-8 font-sans text-white relative">
             <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-20 pointer-events-none"></div>
 
+            {/* Top Left Area - Empty now (Inquiry moved to bottom) */}
+
             {/* Total Miles Display */}
             <div className="z-20 mb-6 md:absolute md:top-8 md:right-8 md:mb-0 flex gap-4">
                 {/* Dev Reset Button */}
 
 
-                <div className="bg-black/50 backdrop-blur border border-yellow-500/50 px-4 py-2 rounded-full flex items-center gap-2">
-                    <span className="text-yellow-400 text-xs font-bold">MILES</span>
-                    <span className="text-xl font-bold font-mono tracking-widest">{totalMiles.toLocaleString()}</span>
+                <div className="flex gap-4">
+                    <div className="bg-black/50 backdrop-blur border border-yellow-500/50 px-4 py-2 rounded-full flex items-center gap-2">
+                        <span className="text-yellow-400 text-xs font-bold">MILES</span>
+                        <span className="text-xl font-bold font-mono tracking-widest">{totalMiles.toLocaleString()}</span>
+                    </div>
+                    {/* Conquest Rate (Shop Items) */}
+                    <div className="bg-black/50 backdrop-blur border border-cyan-500/50 px-4 py-2 rounded-full flex items-center gap-2">
+                        <span className="text-cyan-400 text-xs font-bold">制覇率</span>
+                        <span className="text-xl font-bold font-mono tracking-widest">
+                            {(() => {
+                                const customItems = (() => {
+                                    try { return JSON.parse(localStorage.getItem('shopItems') || '[]'); } catch { return []; }
+                                })();
+                                const itemsSet = new Set();
+                                // 1. Hardcoded / Loaded Stations
+                                Object.values(STATIONS).forEach(s => {
+                                    if (s.shop) s.shop.forEach(i => itemsSet.add(i.id));
+                                });
+                                // 2. Custom
+                                customItems.forEach(i => itemsSet.add(i.id));
+
+                                const totalShopItems = itemsSet.size;
+
+                                // Filter inventory to only count items that currently exist
+                                const ownedUniqueItems = new Set(
+                                    inventory
+                                        .filter(item => itemsSet.has(item.id))
+                                        .map(item => item.id)
+                                ).size;
+
+                                return totalShopItems > 0 ? Math.round((ownedUniqueItems / totalShopItems) * 100) : 0;
+                            })()}%
+                        </span>
+                    </div>
                 </div>
             </div>
 
@@ -486,7 +764,22 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                     style={{ fontFamily: "'Inter', sans-serif" }}>
                     TRAINFOCUS
                 </h1>
-                <p className="text-gray-400 tracking-widest text-sm md:text-lg">路線を選択してください</p>
+
+
+                {/* Current Location Display */}
+                <div className="mt-6 inline-flex bg-white/10 backdrop-blur-md px-6 py-2 rounded-full border border-white/20 shadow-lg items-center gap-3">
+                    <span className="text-gray-300 text-xs text-left">現在地</span>
+                    <span className="text-xl font-bold text-white tracking-wider">{currentLocationName}</span>
+                    {lastStationId && (
+                        <button
+                            onClick={() => setShowMap(true)}
+                            className="ml-2 text-xl hover:scale-110 transition-transform"
+                            title="地図で確認"
+                        >
+                            🗺️
+                        </button>
+                    )}
+                </div>
             </motion.div>
 
             <div className="flex flex-wrap justify-center gap-4 md:gap-8 max-w-6xl w-full z-10">
@@ -501,8 +794,128 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-blue-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚅</div>
                         <h2 className="text-3xl font-bold mb-2">東海道新幹線</h2>
-                        <p className="text-blue-100 text-sm opacity-80">東京 ⇄ 新大阪</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">超特急</div>
+                        <p className="text-blue-100 text-sm opacity-80">{getRoute('tokaido_shinkansen').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('tokaido_shinkansen').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Higashiyama Line Card */}
+                {(isValidStation && (
+                    lastStationId === 'nagoya' ||
+                    lastStationId === 'sakae' ||
+                    lastStationId === 'imaike' ||
+                    lastStationId === 'motoyama' ||
+                    ROUTES.find(r => r.id === 'higashiyama_line')?.stations.includes(lastStationId)
+                )) && (
+                        <motion.button
+                            whileHover={{ scale: 1.05 }}
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() => onSelectLine('higashiyama_line')}
+                            className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-yellow-400 to-yellow-600 border-yellow-400/30 cursor-pointer"
+                        >
+                            <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                            <div className="text-4xl mb-4 bg-white text-yellow-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚇</div>
+                            <h2 className="text-3xl font-bold mb-2">東山線</h2>
+                            <p className="text-yellow-100 text-sm opacity-80">{getRoute('higashiyama_line').range}</p>
+                            <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('higashiyama_line').company}</div>
+                        </motion.button>
+                    )}
+
+                {/* Tsurumai Line Card */}
+                {(isValidStation && (
+                    lastStationId === 'kami_otai' ||
+                    lastStationId === 'marunouchi' ||
+                    lastStationId === 'fushimi' ||
+                    lastStationId === 'kamimaezu' ||
+                    lastStationId === 'tsurumai' ||
+                    lastStationId === 'gokiso' ||
+                    lastStationId === 'yagoto' ||
+                    lastStationId === 'akaike' ||
+                    ROUTES.find(r => r.id === 'tsurumai_line')?.stations.includes(lastStationId)
+                )) && (
+                        <motion.button
+                            whileHover={{ scale: 1.05 }}
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() => onSelectLine('tsurumai_line')}
+                            className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-blue-400 to-cyan-500 border-cyan-400/30 cursor-pointer"
+                        >
+                            <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                            <div className="text-4xl mb-4 bg-white text-cyan-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚇</div>
+                            <h2 className="text-3xl font-bold mb-2">鶴舞線</h2>
+                            <p className="text-cyan-100 text-sm opacity-80">{getRoute('tsurumai_line').range}</p>
+                            <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('tsurumai_line').company}</div>
+                        </motion.button>
+                    )}
+
+                {/* Meiko Line Card */}
+                {(isValidStation && (
+                    lastStationId === 'kanayama' ||
+                    lastStationId === 'nagoyako' ||
+                    ROUTES.find(r => r.id === 'meiko_line')?.stations.includes(lastStationId)
+                )) && (
+                        <motion.button
+                            whileHover={{ scale: 1.05 }}
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() => onSelectLine('meiko_line')}
+                            className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-purple-500 to-indigo-600 border-purple-400/30 cursor-pointer"
+                        >
+                            <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                            <div className="text-4xl mb-4 bg-white text-purple-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚇</div>
+                            <h2 className="text-3xl font-bold mb-2">名港線</h2>
+                            <p className="text-purple-100 text-sm opacity-80">{getRoute('meiko_line').range}</p>
+                            <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('meiko_line').company}</div>
+                        </motion.button>
+                    )}
+
+                {/* Kami-iida Line Card */}
+                {(isValidStation && (
+                    lastStationId === 'heian_dori' ||
+                    lastStationId === 'kami_iida' ||
+                    ROUTES.find(r => r.id === 'kamiiida_line')?.stations.includes(lastStationId)
+                )) && (
+                        <motion.button
+                            whileHover={{ scale: 1.05 }}
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() => onSelectLine('kamiiida_line')}
+                            className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-pink-400 to-pink-600 border-pink-400/30 cursor-pointer"
+                        >
+                            <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                            <div className="text-4xl mb-4 bg-white text-pink-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚇</div>
+                            <h2 className="text-3xl font-bold mb-2">上飯田線</h2>
+                            <p className="text-pink-100 text-sm opacity-80">{getRoute('kamiiida_line').range}</p>
+                            <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('kamiiida_line').company}</div>
+                        </motion.button>
+                    )}
+
+                {/* Sanyo Main Line Card */}
+                {showSanyoMain && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('sanyo_main_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-blue-600 to-blue-800 border-blue-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-blue-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚃</div>
+                        <h2 className="text-3xl font-bold mb-2">山陽本線</h2>
+                        <p className="text-blue-100 text-sm opacity-80">{getRoute('sanyo_main_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('sanyo_main_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* San-in Main Line Card */}
+                {showSanin && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('sanin_main_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-indigo-600 to-purple-700 border-indigo-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-indigo-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🌊</div>
+                        <h2 className="text-3xl font-bold mb-2">山陰本線</h2>
+                        <p className="text-indigo-100 text-sm opacity-80">{getRoute('sanin_main_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('sanin_main_line').company}</div>
                     </motion.button>
                 )}
 
@@ -517,12 +930,60 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-indigo-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚅</div>
                         <h2 className="text-3xl font-bold mb-2">山陽新幹線</h2>
-                        <p className="text-indigo-100 text-sm opacity-80">新大阪 ⇄ 博多</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">JR WEST</div>
+                        <p className="text-indigo-100 text-sm opacity-80">{getRoute('sanyo_shinkansen').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('sanyo_shinkansen').company}</div>
                     </motion.button>
                 )}
 
 
+
+                {/* Kotoku Line Card */}
+                {showKotoku && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('kotoku_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-green-600 to-lime-600 border-green-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-green-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚃</div>
+                        <h2 className="text-3xl font-bold mb-2 text-white">高徳線</h2>
+                        <p className="text-green-100 text-sm opacity-80">{getRoute('kotoku_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white border border-white/20">{getRoute('kotoku_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Dosan Line Card */}
+                {showDosan && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('dosan_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-pink-600 to-rose-600 border-pink-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-pink-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚃</div>
+                        <h2 className="text-3xl font-bold mb-2 text-white">土讃線</h2>
+                        <p className="text-pink-100 text-sm opacity-80">{getRoute('dosan_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white border border-white/20">{getRoute('dosan_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Nippo Main Line Card */}
+                {showNippo && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('nippo_main_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-blue-700 to-cyan-600 border-blue-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-blue-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚃</div>
+                        <h2 className="text-3xl font-bold mb-2 text-white">日豊本線</h2>
+                        <p className="text-blue-100 text-sm opacity-80">{getRoute('nippo_main_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white border border-white/20">{getRoute('nippo_main_line').company}</div>
+                    </motion.button>
+                )}
 
                 {/* Seto-Ohashi Line Card */}
                 {showSetoOhashi && (
@@ -530,13 +991,13 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.95 }}
                         onClick={() => onSelectLine('seto_ohashi_line')}
-                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-blue-500 to-cyan-400 border-blue-400/30 cursor-pointer"
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-sky-600 to-blue-700 border-sky-400/30 cursor-pointer"
                     >
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
-                        <div className="text-4xl mb-4 bg-white text-blue-600 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🌊</div>
-                        <h2 className="text-3xl font-bold mb-2">瀬戸大橋線</h2>
-                        <p className="text-blue-100 text-sm opacity-80">岡山 ⇄ 高松</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">MARINE LINER</div>
+                        <div className="text-4xl mb-4 bg-white text-blue-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚃</div>
+                        <h2 className="text-3xl font-bold mb-2 text-white">瀬戸大橋線</h2>
+                        <p className="text-sky-100 text-sm opacity-80">{getRoute('seto_ohashi_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white border border-white/20">{getRoute('seto_ohashi_line').company}</div>
                     </motion.button>
                 )}
 
@@ -553,8 +1014,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-gray-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚅</div>
                         <h2 className="text-3xl font-bold mb-2">リレーかもめ</h2>
-                        <p className="text-gray-100 text-sm opacity-80">博多 ⇄ 武雄温泉</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">RELAY KAMOME</div>
+                        <p className="text-gray-100 text-sm opacity-80">{getRoute('relay_kamome').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('relay_kamome').company}</div>
                     </motion.button>
                 )}
 
@@ -569,8 +1030,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-red-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🕊️</div>
                         <h2 className="text-3xl font-bold mb-2">西九州新幹線</h2>
-                        <p className="text-red-100 text-sm opacity-80">武雄温泉 ⇄ 長崎</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">KAMOME</div>
+                        <p className="text-red-100 text-sm opacity-80">{getRoute('nishi_kyushu_shinkansen').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('nishi_kyushu_shinkansen').company}</div>
                     </motion.button>
                 )}
 
@@ -585,8 +1046,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-red-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚅</div>
                         <h2 className="text-3xl font-bold mb-2">九州新幹線</h2>
-                        <p className="text-red-100 text-sm opacity-80">博多 ⇄ 鹿児島中央</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">JR KYUSHU</div>
+                        <p className="text-red-100 text-sm opacity-80">{getRoute('kyushu_shinkansen').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('kyushu_shinkansen').company}</div>
                     </motion.button>
                 )}
 
@@ -601,8 +1062,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-teal-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚅</div>
                         <h2 className="text-3xl font-bold mb-2">上越新幹線</h2>
-                        <p className="text-teal-100 text-sm opacity-80">東京 ⇄ 新潟</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">JR EAST</div>
+                        <p className="text-teal-100 text-sm opacity-80">{getRoute('joetsu_shinkansen').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('joetsu_shinkansen').company}</div>
                     </motion.button>
                 )}
 
@@ -617,8 +1078,24 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-amber-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚅</div>
                         <h2 className="text-3xl font-bold mb-2">北陸新幹線</h2>
-                        <p className="text-orange-100 text-sm opacity-80">東京 ⇄ 敦賀</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">KAGAYAKI</div>
+                        <p className="text-orange-100 text-sm opacity-80">{getRoute('hokuriku_shinkansen').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('hokuriku_shinkansen').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Tokaido Main Line Card */}
+                {showTokaidoMain && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('tokaido_main_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-orange-500 to-green-600 border-orange-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-orange-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚃</div>
+                        <h2 className="text-3xl font-bold mb-2">東海道本線</h2>
+                        <p className="text-white text-sm opacity-90 font-bold">{getRoute('tokaido_main_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white">{getRoute('tokaido_main_line').company}</div>
                     </motion.button>
                 )}
 
@@ -633,8 +1110,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-orange-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🔄</div>
                         <h2 className="text-3xl font-bold mb-2">大阪環状線</h2>
-                        <p className="text-orange-100 text-sm opacity-80">大阪市内循環</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">LOOP LINE</div>
+                        <p className="text-orange-100 text-sm opacity-80">{getRoute('osaka_loop_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('osaka_loop_line').company}</div>
                     </motion.button>
                 )}
 
@@ -649,8 +1126,24 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-orange-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🍊</div>
                         <h2 className="text-3xl font-bold mb-2">阪和線</h2>
-                        <p className="text-orange-100 text-sm opacity-80">天王寺 ⇄ 和歌山</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">KISHU RAPID</div>
+                        <p className="text-orange-100 text-sm opacity-80">{getRoute('hanwa_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('hanwa_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Yamatoji Line Card */}
+                {showYamatoji && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('yamatoji_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-[#009944] to-[#006633] border-green-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-[#009944] w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🦌</div>
+                        <h2 className="text-3xl font-bold mb-2 text-white text-shadow-sm shadow-black/50">大和路線</h2>
+                        <p className="text-green-100 text-sm opacity-80 font-bold">{getRoute('yamatoji_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white border border-white/20">{getRoute('yamatoji_line').company}</div>
                     </motion.button>
                 )}
 
@@ -665,8 +1158,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-red-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚇</div>
                         <h2 className="text-3xl font-bold mb-2">御堂筋線</h2>
-                        <p className="text-red-100 text-sm opacity-80">江坂 ⇄ なかもず</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">OSAKA METRO</div>
+                        <p className="text-red-100 text-sm opacity-80">{getRoute('midosuji_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('midosuji_line').company}</div>
                     </motion.button>
                 )}
 
@@ -681,8 +1174,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-green-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">⛩️</div>
                         <h2 className="text-3xl font-bold mb-2">京阪本線</h2>
-                        <p className="text-green-100 text-sm opacity-80">淀屋橋 ⇄ 出町柳</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">ELEGANT SALOON</div>
+                        <p className="text-green-100 text-sm opacity-80">{getRoute('keihan_main_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('keihan_main_line').company}</div>
                     </motion.button>
                 )}
 
@@ -691,14 +1184,14 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                     <motion.button
                         whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.95 }}
-                        onClick={() => onSelectLine('tozai_line')}
+                        onClick={() => onSelectLine('tozai_line_kyoto')}
                         className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-orange-600 to-red-600 border-orange-400/30 cursor-pointer"
                     >
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-orange-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚇</div>
                         <h2 className="text-3xl font-bold mb-2">地下鉄東西線</h2>
-                        <p className="text-orange-100 text-sm opacity-80">六地蔵 ⇄ 太秦天神川</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">TOZAI LINE</div>
+                        <p className="text-orange-100 text-sm opacity-80">{getRoute('tozai_line_kyoto').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('tozai_line_kyoto').company}</div>
                     </motion.button>
                 )}
 
@@ -715,8 +1208,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-pink-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚅</div>
                         <h2 className="text-3xl font-bold mb-2">秋田新幹線</h2>
-                        <p className="text-pink-100 text-sm opacity-80">東京 ⇄ 秋田</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">KOMACHI</div>
+                        <p className="text-pink-100 text-sm opacity-80">{getRoute('akita_shinkansen').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('akita_shinkansen').company}</div>
                     </motion.button>
                 )}
 
@@ -733,8 +1226,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-emerald-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚄</div>
                         <h2 className="text-3xl font-bold mb-2">北海道新幹線</h2>
-                        <p className="text-purple-100 text-sm opacity-80">東京 ⇄ 新函館北斗</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">HAYABUSA</div>
+                        <p className="text-purple-100 text-sm opacity-80">{getRoute('hokkaido_shinkansen').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('hokkaido_shinkansen').company}</div>
                     </motion.button>
                 )}
 
@@ -749,8 +1242,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-emerald-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚄</div>
                         <h2 className="text-3xl font-bold mb-2">東北新幹線</h2>
-                        <p className="text-emerald-100 text-sm opacity-80">東京 ⇄ 新青森</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">HAYABUSA</div>
+                        <p className="text-emerald-100 text-sm opacity-80">{getRoute('tohoku_shinkansen').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('tohoku_shinkansen').company}</div>
                     </motion.button>
                 )}
 
@@ -765,8 +1258,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-purple-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚄</div>
                         <h2 className="text-3xl font-bold mb-2">山形新幹線</h2>
-                        <p className="text-purple-100 text-sm opacity-80">東京 ⇄ 新庄</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">TSUBASA</div>
+                        <p className="text-purple-100 text-sm opacity-80">{getRoute('yamagata_shinkansen').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('yamagata_shinkansen').company}</div>
                     </motion.button>
                 )}
 
@@ -780,8 +1273,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                     >
                         <div className="text-4xl mb-4 bg-white text-[#80c342] w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚃</div>
                         <h2 className="text-3xl font-bold mb-2">山手線</h2>
-                        <p className="text-green-100 text-sm opacity-80">東京・環状線</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">通勤電車</div>
+                        <p className="text-green-100 text-sm opacity-80">{getRoute('yamanote_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('yamanote_line').company}</div>
                     </motion.button>
                 )}
 
@@ -795,8 +1288,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                     >
                         <div className="text-4xl mb-4 bg-white text-emerald-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚇</div>
                         <h2 className="text-3xl font-bold mb-2">烏丸線</h2>
-                        <p className="text-emerald-100 text-sm opacity-80">京都 地下鉄</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">国際会館 ⇄ 竹田</div>
+                        <p className="text-emerald-100 text-sm opacity-80">{getRoute('karasuma_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('karasuma_line').company}</div>
                     </motion.button>
                 )}
 
@@ -810,8 +1303,8 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                     >
                         <div className="text-4xl mb-4 bg-white text-red-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🌸</div>
                         <h2 className="text-3xl font-bold mb-2">桜通線</h2>
-                        <p className="text-red-100 text-sm opacity-80">名古屋 地下鉄</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">太閤通 ⇄ 徳重</div>
+                        <p className="text-red-100 text-sm opacity-80">{getRoute('sakura_dori_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('sakura_dori_line').company}</div>
                     </motion.button>
                 )}
 
@@ -825,8 +1318,168 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                     >
                         <div className="text-4xl mb-4 bg-white text-purple-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">♾️</div>
                         <h2 className="text-3xl font-bold mb-2">名城線</h2>
-                        <p className="text-purple-100 text-sm opacity-80">名古屋 環状線</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">栄・金山・瑞穂</div>
+                        <p className="text-purple-100 text-sm opacity-80">{getRoute('meijo_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('meijo_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Ginza Line Card */}
+                {isGinzaAllowed && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('ginza_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-orange-400 to-yellow-500 border-yellow-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-orange-600 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">Ⓜ️</div>
+                        <h2 className="text-3xl font-bold mb-2">銀座線</h2>
+                        <p className="text-yellow-100 text-sm opacity-80">{getRoute('ginza_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('ginza_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Marunouchi Line Card */}
+                {isMarunouchiAllowed && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('marunouchi_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-red-500 to-red-700 border-red-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-red-600 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">Ⓜ️</div>
+                        <h2 className="text-3xl font-bold mb-2">丸ノ内線</h2>
+                        <p className="text-red-100 text-sm opacity-80">{getRoute('marunouchi_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('marunouchi_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Marunouchi Branch Card */}
+                {isMarunouchiBranchAllowed && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('marunouchi_branch')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-red-400 to-orange-500 border-red-300/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-red-500 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">Ⓜ️</div>
+                        <h2 className="text-3xl font-bold mb-2">方南町支線</h2>
+                        <p className="text-red-100 text-sm opacity-80">{getRoute('marunouchi_branch').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('marunouchi_branch').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Hibiya Line Card */}
+                {isHibiyaAllowed && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('hibiya_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-gray-300 to-gray-500 border-gray-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-gray-500 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">Ⓜ️</div>
+                        <h2 className="text-3xl font-bold mb-2 text-gray-800">日比谷線</h2>
+                        <p className="text-gray-700 text-sm opacity-80">{getRoute('hibiya_line').range}</p>
+                        <div className="mt-6 bg-gray-800/10 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-gray-700">{getRoute('hibiya_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Tozai Line Card */}
+                {isMetroTozaiAllowed && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('metro_tozai_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-sky-400 to-blue-500 border-sky-300/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-sky-500 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">Ⓜ️</div>
+                        <h2 className="text-3xl font-bold mb-2">東西線</h2>
+                        <p className="text-sky-100 text-sm opacity-80">{getRoute('metro_tozai_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('metro_tozai_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Hanzomon Line Card */}
+                {isHanzomonAllowed && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('hanzomon_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-purple-500 to-indigo-600 border-purple-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-purple-600 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">Ⓜ️</div>
+                        <h2 className="text-3xl font-bold mb-2">半蔵門線</h2>
+                        <p className="text-purple-100 text-sm opacity-80">{getRoute('hanzomon_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('hanzomon_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Chiyoda Line Card */}
+                {isChiyodaAllowed && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('chiyoda_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-emerald-500 to-green-600 border-emerald-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-emerald-600 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">Ⓜ️</div>
+                        <h2 className="text-3xl font-bold mb-2">千代田線</h2>
+                        <p className="text-emerald-100 text-sm opacity-80">{getRoute('chiyoda_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('chiyoda_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Yurakucho Line Card */}
+                {isYurakuchoAllowed && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('yurakucho_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-yellow-600 to-yellow-700 border-yellow-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-yellow-500 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">Ⓜ️</div>
+                        <h2 className="text-3xl font-bold mb-2">有楽町線</h2>
+                        <p className="text-yellow-100 text-sm opacity-80">{getRoute('yurakucho_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('yurakucho_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Fukutoshin Line Card */}
+                {isFukutoshinAllowed && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('fukutoshin_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-amber-800 to-amber-950 border-amber-700/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-amber-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">Ⓜ️</div>
+                        <h2 className="text-3xl font-bold mb-2">副都心線</h2>
+                        <p className="text-amber-100 text-sm opacity-80">{getRoute('fukutoshin_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('fukutoshin_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Namboku Line Card */}
+                {isNambokuAllowed && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('namboku_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-emerald-500 to-teal-700 border-emerald-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-emerald-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">Ⓜ️</div>
+                        <h2 className="text-3xl font-bold mb-2">南北線</h2>
+                        <p className="text-emerald-100 text-sm opacity-80">{getRoute('namboku_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">{getRoute('namboku_line').company}</div>
                     </motion.button>
                 )}
 
@@ -842,39 +1495,255 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                         <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
                         <div className="text-4xl mb-4 bg-white text-[#800000] w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">⚜️</div>
                         <h2 className="text-3xl font-bold mb-2 text-[#fff]">阪急京都線</h2>
-                        <p className="text-white/80 text-sm">大阪梅田 ⇄ 京都河原町</p>
-                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white">MAROON</div>
+                        <p className="text-white/80 text-sm">{getRoute('hankyu_kyoto_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white">{getRoute('hankyu_kyoto_line').company}</div>
                     </motion.button>
                 )}
 
-                {/* SHOP Card */}
-                <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={onOpenShop}
-                    className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-yellow-600 to-orange-700 border-yellow-400/30 cursor-pointer"
-                >
-                    <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
-                    <div className="text-4xl mb-4 bg-white text-yellow-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🛒</div>
-                    <h2 className="text-3xl font-bold mb-2">ショップ</h2>
-                    <p className="text-yellow-100 text-sm opacity-80">マイル交換</p>
-                    <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest">お買い物</div>
-                </motion.button>
+
+
+
+                {/* Joban Line Card */}
+                {showJoban && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('joban_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-emerald-600 to-green-700 border-emerald-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-emerald-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚃</div>
+                        <h2 className="text-3xl font-bold mb-2 text-white">常磐線</h2>
+                        <p className="text-emerald-100 text-sm opacity-80">{getRoute('joban_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white">{getRoute('joban_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Sobu Line Card */}
+                {showSobu && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('sobu_rapid_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-blue-700 to-indigo-800 border-yellow-200/50 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-blue-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚃</div>
+                        <h2 className="text-2xl font-bold mb-2 text-white">総武快速線</h2>
+                        <p className="text-blue-100 text-sm opacity-80">{getRoute('sobu_rapid_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-yellow-100">{getRoute('sobu_rapid_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Sobu Main Line Card */}
+                {showSobuMain && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('sobu_main_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-yellow-500 to-yellow-600 border-yellow-300/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-yellow-800 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚃</div>
+                        <h2 className="text-2xl font-bold mb-2 text-white text-shadow-sm shadow-black/50">総武本線</h2>
+                        <p className="text-yellow-100 text-sm opacity-80 font-bold">{getRoute('sobu_main_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white border border-white/20">{getRoute('sobu_main_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Yosan Line Card */}
+                {showYosan && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('yosan_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-[#00AEEF] to-[#008CBA] border-cyan-300/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-[#00AEEF] w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🌊</div>
+                        <h2 className="text-2xl font-bold mb-2 text-white text-shadow-sm shadow-black/50">予讃線</h2>
+                        <p className="text-cyan-100 text-sm opacity-80 font-bold">{getRoute('yosan_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white border border-white/20">{getRoute('yosan_line').company}</div>
+                    </motion.button>
+                )}
+
+
+                {/* Chuo Rapid Line Card */}
+                {showChuoRapid && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('chuo_rapid_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-orange-500 to-orange-600 border-orange-300/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-orange-700 w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🚃</div>
+                        <h2 className="text-2xl font-bold mb-2 text-white text-shadow-sm shadow-black/50">中央快速線</h2>
+                        <p className="text-orange-100 text-sm opacity-80 font-bold">{getRoute('chuo_rapid_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white border border-white/20">{getRoute('chuo_rapid_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Chuo Main Line Card */}
+                {showChuoMain && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('chuo_main_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-[#007AC9] to-[#005C99] border-blue-300/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-[#005C99] w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">⛰️</div>
+                        <h2 className="text-2xl font-bold mb-2 text-white text-shadow-sm shadow-black/50">中央本線</h2>
+                        <p className="text-blue-100 text-sm opacity-80 font-bold">{getRoute('chuo_main_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white border border-white/20">{getRoute('chuo_main_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Kintetsu Kyoto Line Card */}
+                {/* Kintetsu Kyoto Line Card */}
+                {showKintetsuKyoto && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('kintetsu_kyoto_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-[#800000] to-[#600000] border-red-300/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-[#800000] w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">⛩️</div>
+                        <h2 className="text-2xl font-bold mb-2 text-white">近鉄京都線</h2>
+                        <p className="text-red-100 text-sm opacity-80">{getRoute('kintetsu_kyoto_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white border border-white/20">{getRoute('kintetsu_kyoto_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Kintetsu Nara Line Card */}
+                {showKintetsuNara && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('kintetsu_nara_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-[#A00000] to-[#700000] border-red-300/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-[#A00000] w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🦌</div>
+                        <h2 className="text-2xl font-bold mb-2 text-white">近鉄奈良線</h2>
+                        <p className="text-red-100 text-sm opacity-80">{getRoute('kintetsu_nara_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white border border-white/20">{getRoute('kintetsu_nara_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Nankai Main Line Card */}
+                {showNankai && (
+                    <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => onSelectLine('nankai_main_line')}
+                        className="group w-full max-w-xs md:w-80 p-6 md:p-8 rounded-2xl shadow-2xl border-4 flex flex-col items-center text-center relative overflow-hidden transition-all bg-gradient-to-br from-[#005BAC] to-[#003F78] border-blue-400/30 cursor-pointer"
+                    >
+                        <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"></div>
+                        <div className="text-4xl mb-4 bg-white text-[#005BAC] w-16 h-16 rounded-full flex items-center justify-center font-bold shadow-lg">🌊</div>
+                        <h2 className="text-2xl font-bold mb-2 text-white">南海本線</h2>
+                        <p className="text-blue-100 text-sm opacity-80">{getRoute('nankai_main_line').range}</p>
+                        <div className="mt-6 bg-white/20 px-4 py-1 rounded-full text-xs font-bold tracking-widest text-white border border-white/20">{getRoute('nankai_main_line').company}</div>
+                    </motion.button>
+                )}
+
+                {/* Top-Left App Info & Inquiry Buttons */}
+                <div className="fixed top-20 left-4 z-50 flex flex-col gap-3">
+                    <button
+                        onClick={onOpenAbout}
+                        className="bg-black/60 backdrop-blur border border-white/20 p-3 rounded-full shadow-lg hover:bg-cyan-700 transition-colors text-white"
+                        title="アプリ情報"
+                    >
+                        <Info size={20} />
+                    </button>
+                    <button
+                        onClick={() => setShowInquiry(true)}
+                        className="bg-black/60 backdrop-blur border border-white/20 p-3 rounded-full shadow-lg hover:bg-cyan-700 transition-colors text-white"
+                        title="お問い合わせ・要望"
+                    >
+                        <MessageCircle size={20} />
+                    </button>
+                </div>
+
+                {/* --- AdSense Landing Page Content Area --- */}
+                <div className="w-full max-w-4xl mx-auto mt-12 bg-white/5 rounded-3xl p-6 md:p-12 backdrop-blur-sm border border-white/10 text-left mb-8">
+                    <h2 className="text-3xl md:text-4xl font-black mb-6 text-white text-center">TRAINFOCUS とは？</h2>
+                    <p className="text-gray-300 text-lg md:text-xl leading-relaxed mb-8">
+                        TRAINFOCUS（トレインフォーカス）は、<strong className="text-white">「作業の集中」と「バーチャル旅行」を融合させた、新感覚の生産性向上・ポモドーロアプリ</strong>です。
+                        勉強、執筆、プログラミング、読書など、あなたが目の前のタスクに集中した時間を「列車の乗車時間」と「移動距離」に変換し、日本全国の鉄道路線をリアルに再現したマップ上を旅することができます。
+                    </p>
+
+                    <div className="my-8">
+                        <AdBanner slotId="5243582495" className="rounded-xl overflow-hidden shadow-2xl" />
+                    </div>
+
+                    <h3 className="text-2xl font-bold mb-4 text-white border-b border-white/20 pb-2">なぜ「スマホを触らない時間」が旅行になるのか？</h3>
+                    <p className="text-gray-300 leading-relaxed mb-6">
+                        現代人はスマートフォンやSNSの通知によって、常に集中力を削がれる環境に生きています。一度途切れた集中力を元に戻すには、平均して約23分かかるとも言われています。
+                        TRAINFOCUSは、<strong className="text-white">「スマホを裏返して作業に没頭している時間」</strong>だけ、列車が次の駅へ向かって進む仕組み（ポモドーロ・テクニックの応用）を採用しました。スマホを触ってしまえば旅行はそこで中断してしまいます。
+                    </p>
+
+                    <h3 className="text-2xl font-bold mb-4 text-white border-b border-white/20 pb-2">実在する路線の緻密なデータ</h3>
+                    <p className="text-gray-300 leading-relaxed mb-8">
+                        東海道新幹線、山手線といった大動脈はもちろん、瀬戸大橋線や予讃線など、日本各地の魅力的なローカル線も多数収録。
+                        各駅間の正確なキロ数に基づき、実際の列車の所要時間や速度を感じながら「バーチャル乗車」を体験できます。
+                        集中した時間に応じてマイレージ（マイル）が貯まり、主要駅の「駅ナカショップ」でご当地のお土産（アイテム）を購入し、図鑑にコレクションしていく楽しみも搭載しています。
+                    </p>
+
+                    <div className="my-8 pb-32">
+                        <AdBanner slotId="5243582495" className="rounded-xl overflow-hidden shadow-2xl" />
+                    </div>
+                </div>
             </div>
 
-            <div className="mt-12 z-10 bg-white/10 backdrop-blur-md px-6 py-3 rounded-full border border-white/20 shadow-lg flex items-center gap-3">
-                <span className="text-gray-300 text-sm">現在地</span>
-                <span className="text-2xl font-bold text-white tracking-wider">{currentLocationName}</span>
-                {lastStationId && (
+            {/* Bottom Navigation Bar */}
+            <div className="fixed bottom-0 left-0 right-0 z-50 px-4 pb-6 pt-4 bg-gradient-to-t from-black/90 via-black/60 to-transparent backdrop-blur-sm">
+                <div className="max-w-md mx-auto flex items-center justify-around bg-black/40 border border-white/10 rounded-2xl p-2 shadow-2xl backdrop-blur-md">
+                    {/* SHOP */}
                     <button
-                        onClick={() => setShowMap(true)}
-                        className="ml-4 text-2xl hover:scale-110 transition-transform"
-                        title="地図で確認"
+                        onClick={onOpenShop}
+                        className="flex flex-col items-center gap-1 group relative py-1 px-4"
                     >
-                        🗺️
+                        <div className="relative">
+                            <div className="text-2xl group-hover:scale-110 transition-transform">🛒</div>
+                            {(() => {
+                                const currentStation = lastStationId ? STATIONS[lastStationId] : null;
+                                if (!currentStation || !currentStation.shop) return null;
+                                const ownedIds = new Set(inventory.map(i => i.id));
+                                const unpurchasedCount = currentStation.shop.filter(item => !ownedIds.has(item.id)).length;
+                                return unpurchasedCount > 0 && (
+                                    <div className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] font-bold h-4 min-w-[16px] flex items-center justify-center px-1 rounded-full shadow-lg animate-pulse">
+                                        {unpurchasedCount}
+                                    </div>
+                                );
+                            })()}
+                        </div>
+                        <span className="text-[10px] font-bold text-gray-300">ショップ</span>
                     </button>
-                )}
+
+                    {/* COLLECTION */}
+                    <button
+                        onClick={onOpenCollection}
+                        className="flex flex-col items-center gap-1 group py-1 px-4"
+                    >
+                        <div className="text-2xl group-hover:scale-110 transition-transform">📒</div>
+                        <span className="text-[10px] font-bold text-gray-300">コレクション</span>
+                    </button>
+
+                    {/* STATS (Reports) */}
+                    <button
+                        onClick={onOpenStats}
+                        className="flex flex-col items-center gap-1 group py-1 px-4"
+                    >
+                        <div className="text-2xl group-hover:scale-110 transition-transform">📊</div>
+                        <span className="text-[10px] font-bold text-gray-300">レポート</span>
+                    </button>
+                </div>
             </div>
+
+
 
             {/* Intro Modal */}
             {showIntro && <IntroScreen onComplete={handleIntroComplete} />}
@@ -891,6 +1760,10 @@ const TitleScreen = ({ onSelectLine, totalMiles = 0, onOpenShop }) => {
                     />
                 )}
             </AnimatePresence>
+            {/* Inquiry Modal */}
+            <InquiryModal isOpen={showInquiry} onClose={() => setShowInquiry(false)} />
+
+
         </div >
     );
 };

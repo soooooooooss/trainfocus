@@ -26,6 +26,7 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
     const isNagoyaLine = route?.id === 'meijo_line' || route?.id === 'sakura_dori_line';
     const isHankyuLine = route?.id === 'hankyu_kyoto_line';
     const isKeihanLine = route?.id === 'keihan_main_line';
+    const isNankaiLine = route?.id === 'nankai_main_line';
 
     const today = new Date();
     const year = today.getFullYear();
@@ -43,7 +44,7 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
 
         // Hankyu/Keihan Style (Pink Pattern)
         return (
-            <div className="relative w-[380px] h-[190px] rounded shadow-2xl overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans tracking-tight bg-[#fff0f5]">
+            <div className="relative w-[380px] h-[190px] rounded overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans tracking-tight bg-[#fff0f5]">
                 {/* Pattern: Simple repeated dots/squares to mimic the texture */}
                 <div className="absolute inset-0 opacity-20 pointer-events-none" style={{
                     backgroundImage: 'radial-gradient(#ff99aa 2px, transparent 2px), radial-gradient(#ff99aa 2px, transparent 2px)',
@@ -87,14 +88,14 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
             </div>
         );
     }
-
-    if (isNagoyaLine) {
-        // Nagoya Subway Style (Green Ticket)
+    if (isNagoyaLine || route?.id === 'higashiyama_line' || route?.id === 'tsurumai_line' || route?.id === 'meiko_line' || route?.id === 'kamiiida_line' || route?.id === 'karasuma_line' || route?.id === 'tozai_line_kyoto') {
         return (
-            <div className="relative w-[380px] h-[190px] rounded shadow-2xl overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans tracking-tight bg-[#b6f3b6]">
+            <div className="relative w-[380px] h-[190px] rounded overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans tracking-tight bg-[#b6f3b6]">
                 {/* 1. Header with Logo */}
                 <div className="absolute top-4 w-full flex justify-center items-center gap-2 opacity-80">
-                    <div className="text-lg font-bold tracking-widest">名古屋市交通局</div>
+                    <div className="text-lg font-bold tracking-widest">
+                        {(route?.id === 'karasuma_line' || route?.id === 'tozai_line_kyoto') ? '京都市交通局' : '名古屋市交通局'}
+                    </div>
                 </div>
 
                 {/* 2. Vertical Date (Left) */}
@@ -102,7 +103,6 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
                     <span className="rotate-180">{year}.-{month}.-{date}</span>
                 </div>
 
-                {/* 3. Main Content Station -> Zone */}
                 {/* 3. Main Content Station -> Zone */}
                 <div className="absolute inset-0 flex flex-col items-center justify-center mt-4 pl-8">
                     <div className="flex items-center gap-2">
@@ -122,6 +122,7 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
                             </div>
                         </div>
                     </div>
+
                 </div>
 
                 {/* 4. Footer Validity */}
@@ -139,12 +140,10 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
         );
     }
 
-
-
     // Midosuji Line (Osaka Metro Style)
     if (route?.id === 'midosuji_line') {
         return (
-            <div className="relative w-[380px] h-[190px] rounded shadow-2xl overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans bg-[#d8eecd]">
+            <div className="relative w-[380px] h-[190px] rounded overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans bg-[#d8eecd]">
                 {/* 1. Background Pattern (Metro Watermark) */}
                 <div className="absolute inset-0 opacity-20 pointer-events-none p-1 text-[10px] font-bold leading-none text-green-700 whitespace-pre-wrap break-all tracking-widest" style={{ lineHeight: '12px' }}>
                     {Array(400).fill("OT ").join("")}
@@ -170,8 +169,8 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
                 <div className="absolute inset-x-0 top-1/2 transform -translate-y-1/2 flex items-center justify-center gap-1 z-10 pl-12 pr-4 w-full px-8">
                     {/* From Station */}
                     <div className={`font-bold text-center whitespace-nowrap origin-center ${fromStation?.nameJp?.length > 6 ? 'text-2xl scale-x-75' :
-                            fromStation?.nameJp?.length > 4 ? 'text-3xl scale-x-90' :
-                                fromStation?.nameJp?.length > 3 ? 'text-4xl' : 'text-5xl'
+                        fromStation?.nameJp?.length > 4 ? 'text-3xl scale-x-90' :
+                            fromStation?.nameJp?.length > 3 ? 'text-4xl' : 'text-5xl'
                         }`}>
                         {fromStation?.nameJp}
                     </div>
@@ -181,8 +180,8 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
 
                     {/* To Station */}
                     <div className={`font-bold text-center whitespace-nowrap origin-center ${toStation?.nameJp?.length > 6 ? 'text-2xl scale-x-75' :
-                            toStation?.nameJp?.length > 4 ? 'text-3xl scale-x-90' :
-                                toStation?.nameJp?.length > 3 ? 'text-4xl' : 'text-5xl'
+                        toStation?.nameJp?.length > 4 ? 'text-3xl scale-x-90' :
+                            toStation?.nameJp?.length > 3 ? 'text-4xl' : 'text-5xl'
                         }`}>
                         {toStation?.nameJp}
                     </div>
@@ -199,11 +198,13 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
         );
     }
 
-    // Hanwa Line (Custom Horizontal Style based on user request)
-    if (route?.id === 'hanwa_line') {
-        // Orange JR West Background
+    // JR West Lines (Hanwa, Sanyo, Yamatoji) - Orange Style
+    if (route?.id === 'hanwa_line' || route?.id === 'sanyo_main_line' || route?.id === 'yamatoji_line') {
+        const defaultFrom = route?.id === 'hanwa_line' ? '天王寺' : (route?.id === 'yamatoji_line' ? '加茂' : '神戸');
+        const defaultTo = route?.id === 'hanwa_line' ? '和歌山' : (route?.id === 'yamatoji_line' ? 'JR難波' : '門司');
+
         return (
-            <div className="relative w-[380px] h-[190px] rounded shadow-2xl overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans bg-[#f4b76a]">
+            <div className="relative w-[380px] h-[190px] rounded overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans bg-[#f4b76a]">
                 {/* 1. Background Pattern (JR Watermark) */}
                 <div className="absolute inset-0 opacity-20 pointer-events-none p-1 text-[8px] font-sans leading-none text-white whitespace-pre-wrap break-all tracking-widest" style={{ lineHeight: '10px' }}>
                     {Array(400).fill("J R  W ").join("")}
@@ -225,10 +226,10 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
                 <div className="absolute inset-x-0 top-1/2 transform -translate-y-1/2 flex items-center justify-center gap-1 z-10 px-12 w-full">
                     {/* From Station */}
                     <div className={`font-bold text-center whitespace-nowrap origin-center ${fromStation?.nameJp?.length > 6 ? 'text-2xl scale-x-75' :
-                            fromStation?.nameJp?.length > 4 ? 'text-3xl scale-x-90' :
-                                'text-4xl'
+                        fromStation?.nameJp?.length > 4 ? 'text-3xl scale-x-90' :
+                            'text-4xl'
                         }`}>
-                        {fromStation?.nameJp || '天王寺'}
+                        {fromStation?.nameJp || defaultFrom}
                     </div>
 
                     {/* Arrow */}
@@ -236,10 +237,10 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
 
                     {/* To Station */}
                     <div className={`font-bold text-center whitespace-nowrap origin-center ${toStation?.nameJp?.length > 6 ? 'text-2xl scale-x-75' :
-                            toStation?.nameJp?.length > 4 ? 'text-3xl scale-x-90' :
-                                'text-4xl'
+                        toStation?.nameJp?.length > 4 ? 'text-3xl scale-x-90' :
+                            'text-4xl'
                         }`}>
-                        {toStation?.nameJp || '和歌山'}
+                        {toStation?.nameJp || defaultTo}
                     </div>
                 </div>
 
@@ -248,8 +249,6 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
                     <div>下車前途無効</div>
                     <div>発売日共2日間有効</div>
                 </div>
-
-                {/* Omitted: Price, Child Mark, Round Trip Title, Yuki Box, Right Numbers */}
             </div>
         );
     }
@@ -264,7 +263,7 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
 
         // Karasuma/Tozai (West Japan Short Distance Style - Orange)
         return (
-            <div className="relative w-[380px] h-[190px] rounded shadow-2xl overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans bg-[#f4b76a]">
+            <div className="relative w-[380px] h-[190px] rounded overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans bg-[#f4b76a]">
                 {/* 1. Background Pattern (JR Watermark) */}
                 <div className="absolute inset-0 opacity-20 pointer-events-none p-1 text-[8px] font-sans leading-none text-white whitespace-pre-wrap break-all tracking-widest" style={{ lineHeight: '10px' }}>
                     {Array(400).fill("J R  W ").join("")}
@@ -328,7 +327,7 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
 
         // JR Short Distance Style (Orange)
         return (
-            <div className="relative w-[380px] h-[190px] rounded shadow-2xl overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans bg-[#f4b76a]">
+            <div className="relative w-[380px] h-[190px] rounded overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans bg-[#f4b76a]">
                 {/* 1. Background Pattern (JR Watermark) */}
                 <div className="absolute inset-0 opacity-20 pointer-events-none p-1 text-[8px] font-sans leading-none text-white whitespace-pre-wrap break-all tracking-widest" style={{ lineHeight: '10px' }}>
                     {Array(400).fill(patternText).join("")}
@@ -393,20 +392,136 @@ const Ticket = ({ route, fromStation, toStation, duration, startTime = new Date(
     const isYamagata = route?.id === 'yamagata_shinkansen';
     const isAkita = route?.id === 'akita_shinkansen';
     const isHokkaido = route?.id === 'hokkaido_shinkansen';
-    const isKyushu = route?.id === 'kyushu_shinkansen';
+    const isKyushu = route?.id === 'kyushu_shinkansen' || route?.id === 'nippo_main_line';
     const isSetoOhashi = route?.id === 'seto_ohashi_line';
     const isNishiKyushu = route?.id === 'nishi_kyushu_shinkansen';
     const isRelayKamome = route?.id === 'relay_kamome';
-    const isOsakaLoop = route?.id === 'osaka_loop_line';
+    // Tokyo Metro (Ginza & Marunouchi & Hibiya & Tozai & Hanzomon & Chiyoda & Yurakucho & Fukutoshin & Namboku) (Custom Style)
+    if (route?.id === 'ginza_line' || route?.id === 'marunouchi_line' || route?.id === 'marunouchi_branch' || route?.id === 'hibiya_line' || route?.id === 'metro_tozai_line' || route?.id === 'hanzomon_line' || route?.id === 'chiyoda_line' || route?.id === 'yurakucho_line' || route?.id === 'fukutoshin_line' || route?.id === 'namboku_line') {
+        return (
+            <div className="relative w-[380px] h-[190px] rounded overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans bg-white">
+                {/* 1. Background Pattern (Metro Watermark) */}
+                <div className="absolute inset-0 opacity-10 pointer-events-none p-1 text-[12px] font-bold leading-none text-cyan-400 whitespace-pre-wrap break-all tracking-widest" style={{ lineHeight: '14px' }}>
+                    {Array(300).fill("M ").join("")}
+                </div>
+                {/* 2. Top Header */}
+                <div className="absolute top-3 left-0 right-0 flex justify-center items-center gap-4 z-10">
+                    <div className="text-sm font-bold tracking-wider">(東京地下鉄)</div>
+                    <div className="text-lg font-bold tracking-wider">東京メトロ線</div>
+                </div>
 
-    // Simplification: JR Kyushu (K), JR Shikoku (S), JR West (W), JR East (E), JR Hokkaido (H).
-    const watermarkChar = (isSanyo || isOsakaLoop) ? ' W ' : ((isTohoku || isJoetsu || isHokuriku || isYamagata || isAkita) ? ' E ' : (isHokkaido ? ' H ' : (isKyushu || isNishiKyushu || isRelayKamome ? ' K ' : (isSetoOhashi ? ' S ' : ' C '))));
+                {/* 3. Left Edge: Date (Vertical) */}
+                <div className="absolute left-4 top-6 flex flex-col justify-start text-xl font-bold tracking-widest leading-none text-black z-10" style={{ writingMode: 'vertical-rl' }}>
+                    <span className="rotate-180 font-mono">
+                        {year}.-{month}.-{date}
+                    </span>
+                </div>
+
+                {/* 4. Right Edge: Time (Vertical) */}
+                <div className="absolute right-4 top-16 flex flex-col justify-start text-xl font-bold tracking-widest leading-none text-black z-10" style={{ writingMode: 'vertical-rl' }}>
+                    <span className="rotate-180 font-mono">
+                        {String(hours).padStart(2, '0')}:{String(minutes).padStart(2, '0')}
+                    </span>
+                </div>
+
+                {/* 5. Main Content: From -> Arrow -> To */}
+                {/* 5. Main Content: From -> Arrow -> To */}
+                <div className="absolute inset-0 flex items-center justify-center pt-8 px-12">
+                    {/* From Station (Large) */}
+                    <div className={`font-bold text-center whitespace-nowrap origin-center ${fromStation?.nameJp?.length > 6 ? 'text-xl scale-x-75' : fromStation?.nameJp?.length > 4 ? 'text-2xl scale-x-90' : fromStation?.nameJp?.length > 3 ? 'text-3xl scale-x-95' : 'text-4xl'}`}>
+                        {fromStation?.nameJp}
+                    </div>
+
+                    {/* Arrow */}
+                    <div className="mx-2 text-2xl">▶</div>
+
+                    {/* To Station (Large, representing destination zone/station) */}
+                    <div className={`font-bold text-center whitespace-nowrap origin-center ${toStation?.nameJp?.length > 6 ? 'text-xl scale-x-75' : toStation?.nameJp?.length > 4 ? 'text-2xl scale-x-90' : toStation?.nameJp?.length > 3 ? 'text-3xl scale-x-95' : 'text-4xl'}`}>
+                        {toStation?.nameJp}
+                    </div>
+                </div>
+
+                {/* 6. Footer: Validity */}
+                <div className="absolute bottom-3 left-16 flex flex-col items-start leading-tight opacity-90">
+                    <div className="text-xs font-bold">発売当日限り有効</div>
+                    <div className="text-xs font-bold">下車前途無効</div>
+                </div>
+            </div>
+        );
+    }
+
+    const isOsakaLoop = route?.id === 'osaka_loop_line';
+    const isTokaidoMain = route?.id === 'tokaido_main_line';
+    const isSaninMain = route?.id === 'sanin_main_line';
+    const isJoban = route?.id === 'joban_line';
+    const isSobu = route?.id === 'sobu_rapid_line';
+    const isChuoRapid = route?.id === 'chuo_rapid_line';
+    const isChuoMain = route?.id === 'chuo_main_line';
+
+    // Kintetsu Style (Orange-ish)
+    if (route?.id === 'kintetsu_kyoto_line') {
+        const defaultStart = 'KYOTO';
+        const defaultStartJp = '京　都';
+        const defaultEnd = 'NARA';
+        const defaultEndJp = '奈　良';
+        const companyName = '近畿日本鉄道';
+
+        return (
+            <div className="relative w-[380px] h-[190px] rounded overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-sans tracking-tight bg-[#ffcfa0]">
+                {/* 1. Background Pattern (Kintetsu Watermark - Abstract) */}
+                <div className="absolute inset-0 opacity-20 pointer-events-none p-1 text-[8px] font-sans leading-none text-white whitespace-pre-wrap break-all tracking-widest" style={{ lineHeight: '10px' }}>
+                    {Array(400).fill("KINTETSU ").join("")}
+                </div>
+
+                {/* 2. Top Header */}
+                <div className="absolute top-3 left-0 right-0 flex justify-center items-center gap-4 z-10 opacity-70">
+                    <div className="text-sm font-bold tracking-widest">{companyName}</div>
+                </div>
+
+                {/* 3. Left Edge: Date (Vertical) */}
+                <div className="absolute left-6 top-6 bottom-6 flex flex-col justify-center text-xl font-bold tracking-widest leading-none text-black/80 font-mono" style={{ writingMode: 'vertical-rl' }}>
+                    <span className="rotate-180">{year}.-{month}.-{date}</span>
+                </div>
+
+                {/* 4. Center: Station -> Station */}
+                <div className="absolute inset-0 flex items-center justify-center pl-10 mt-4">
+                    <div className="flex flex-col items-center w-32">
+                        <div className={`font-bold tracking-widest text-[#222] whitespace-nowrap ${getHorizontalTicketFontSize(fromStation?.nameJp)}`}>{fromStation?.nameJp || defaultStartJp}</div>
+                    </div>
+                    <div className="text-2xl px-2 font-bold opacity-60">➡</div>
+                    <div className="flex flex-col items-center w-32">
+                        <div className={`font-bold tracking-widest text-[#222] whitespace-nowrap ${getHorizontalTicketFontSize(toStation?.nameJp)}`}>{toStation?.nameJp || defaultEndJp}</div>
+                    </div>
+                </div>
+
+                {/* 5. Footer Validity */}
+                <div className="absolute bottom-4 left-0 right-0 text-center text-sm font-bold tracking-widest text-[#444]">
+                    下車前途無効　発売当日限り有効
+                </div>
+            </div>
+        );
+    }
+
+
+
+
+
+    // Simplification: JR Kyushu (K), JR Shikoku (S), JR West (W), JR East (E), JR Hokkaido (H), JR Central (C).
+    // San-in Main Line is JR West (W)
+    const watermarkChar = (isSanyo || isOsakaLoop || isSaninMain) ? ' W ' : ((isTohoku || isJoetsu || isHokuriku || isYamagata || isAkita || isJoban || isSobu || isChuoRapid || isChuoMain) ? ' E ' : (isHokkaido ? ' H ' : (isKyushu || isNishiKyushu || isRelayKamome ? ' K ' : (isSetoOhashi || route?.id === 'yosan_line' || route?.id === 'yosan_line_coast' || route?.id === 'kotoku_line' || route?.id === 'dosan_line' ? ' S ' : (isTokaidoMain ? ' C ' : ' C ')))));
     const watermarkAll = `J R ${watermarkChar}`;
 
-    const title = isOsakaLoop ? '乗車券' : '新幹線自由席特急券／特定特急券';
+    // JR Shikoku / Seto-Ohashi use Light Blue (JR Blue) for regular tickets too, while JR West uses Orange.
+    const isShikoku = isSetoOhashi || route?.id === 'yosan_line' || route?.id === 'yosan_line_coast' || route?.id === 'kotoku_line' || route?.id === 'dosan_line' || route?.id === 'thunderbird';
+    const isRegularJR = isOsakaLoop || isTokaidoMain || isSaninMain || isJoban || isSobu || isChuoRapid || isChuoMain || isShikoku || route?.id === 'nippo_main_line';
+
+    // Logic: Title is 'Regular Ticket' for all regular lines.
+    // Color: Orange for JR West/East/Central local. Light Blue for Shinkansen OR JR Shikoku.
+    const title = isRegularJR ? '乗車券' : '新幹線自由席特急券／特定特急券';
+    const bgClass = isShikoku ? 'bg-[#d0ece7]' : (isRegularJR ? 'bg-[#f4b76a]' : 'bg-[#d0ece7]');
 
     return (
-        <div className="relative w-[380px] h-[190px] rounded shadow-2xl overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-serif bg-[#d0ece7]">
+        <div className={`relative w-[380px] h-[190px] rounded overflow-hidden text-black select-none transform transition-transform hover:scale-105 duration-300 font-serif ${bgClass}`}>
 
             {/* 1. Background Paper Texture & Color */}
             <div className="absolute inset-0">

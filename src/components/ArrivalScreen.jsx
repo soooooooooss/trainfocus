@@ -1,9 +1,23 @@
 import React from 'react';
-import AdUnit from './AdUnit';
+import AdBanner from './AdBanner';
 import { motion } from 'framer-motion';
 import { formatDuration } from '../utils/formatting';
 
-const ArrivalScreen = ({ station, onContinue, earnedMiles, totalMiles, elapsedTime }) => {
+const ArrivalScreen = ({ station, onContinue, earnedMiles, totalMiles, elapsedTime, routeId, distance }) => {
+    // Determine Line Color
+    let lineColor = "bg-orange-500"; // Default JR Orange
+    if (routeId) {
+        if (routeId === 'chuo_main_line') lineColor = "bg-blue-600";
+        if (routeId === 'chuo_rapid_line') lineColor = "bg-[#FF530D]";
+        if (routeId === 'sobu_rapid_line') lineColor = "bg-blue-800";
+        if (routeId === 'sobu_main_line') lineColor = "bg-yellow-500";
+        if (routeId === 'yosan_line') lineColor = "bg-[#00AEEF]";
+        if (routeId === 'kintetsu_kyoto_line') lineColor = "bg-[#800000]";
+        if (routeId === 'hankyu_kyoto_line') lineColor = "bg-[#800000]";
+        if (routeId === 'keihan_main_line') lineColor = "bg-[#009e57]";
+        if (routeId.includes('shinkansen')) lineColor = "bg-blue-500";
+        if (routeId === 'midosuji_line') lineColor = "bg-red-600";
+    }
     return (
         <div className="h-screen w-full bg-rail-light text-rail-dark flex flex-col items-center p-8 relative overflow-y-auto scrollbar-hide">
             {/* Station Name Plate (Japanese Style) */}
@@ -22,7 +36,7 @@ const ArrivalScreen = ({ station, onContinue, earnedMiles, totalMiles, elapsedTi
                     <div className="absolute right-0 text-gray-400 text-lg md:text-xl font-bold whitespace-nowrap">次駅 ►</div>
                 </div>
                 {/* Line Color Strip */}
-                <div className="absolute bottom-0 left-0 right-0 h-4 bg-orange-500"></div>
+                <div className={`absolute bottom-0 left-0 right-0 h-4 ${lineColor}`}></div>
                 <div className="absolute top-1/2 left-4 right-4 h-0.5 bg-gray-300 -z-10"></div>
             </div>
 
@@ -44,7 +58,7 @@ const ArrivalScreen = ({ station, onContinue, earnedMiles, totalMiles, elapsedTi
                         </div>
                         <div className="flex justify-between">
                             <span className="text-gray-600">移動距離</span>
-                            <span className="font-bold">{(earnedMiles / 10).toFixed(1)} km</span>
+                            <span className="font-bold">{distance ? distance.toFixed(1) : '0.0'} km</span>
                         </div>
                     </div>
 
@@ -60,10 +74,12 @@ const ArrivalScreen = ({ station, onContinue, earnedMiles, totalMiles, elapsedTi
                 <div className="bg-white p-2 rounded-lg shadow-lg rotate-1">
                     <div className="bg-gray-100 h-full rounded border-2 border-gray-200 p-4 flex flex-col items-center justify-center relative">
                         <div className="absolute top-0 transform -translate-y-1/2 left-1/2 -translate-x-1/2 font-bold bg-white px-2 border border-gray-300 text-xs text-gray-500 shadow-sm">
-                            PR
+                            <div className="bg-gray-800 rounded-2xl p-4 flex items-center justify-center">
+                                <div className="w-full h-full min-h-[250px] flex items-center justify-center text-gray-500">
+                                    {/* Ads removed to comply with AdSense Policy */}
+                                </div>
+                            </div>
                         </div>
-                        {/* Large Ad Unit */}
-                        <AdUnit type="poster" />
                     </div>
                 </div>
             </div>

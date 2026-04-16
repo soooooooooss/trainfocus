@@ -1,0 +1,3 @@
+stationId,itemId,name,price,type,description,image
+tokyo,csv_test_banana,東京ばな奈(CSV),1200,souvenir,手動CSVから追加されたアイテム,
+osaka,csv_test_takoyaki,たこ焼き(CSV),800,food,大阪の味,
